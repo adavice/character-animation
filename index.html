@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Character Select — Test</title>
+    <style>
+      :root {
+        --gold: #e6c36a;
+        --ink: #f5e6c8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        color: var(--ink);
+        font-family: Georgia, "Times New Roman", serif;
+        background: radial-gradient(
+          ellipse at 50% 25%,
+          #4d1c30 0%,
+          #26101c 55%,
+          #12070d 100%
+        );
+      }
+      header {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 16px 16px 4px;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(18px, 2.4vw, 26px);
+        font-weight: normal;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+      .tabs {
+        display: flex;
+        gap: 6px;
+      }
+      .tabs button {
+        font: inherit;
+        font-size: 15px;
+        color: var(--ink);
+        cursor: pointer;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(230, 195, 106, 0.35);
+        padding: 7px 18px;
+        border-radius: 999px;
+        transition: background 0.2s;
+      }
+      .tabs button:hover {
+        background: rgba(230, 195, 106, 0.18);
+      }
+      .tabs button[aria-selected="true"] {
+        background: var(--gold);
+        color: #2a1218;
+        border-color: var(--gold);
+      }
+
+      .page {
+        display: none;
+      }
+      .page.active {
+        display: block;
+      }
+      .stage {
+        display: flex;
+        justify-content: center;
+        gap: clamp(12px, 5vw, 80px);
+        padding: 8px 16px 8px;
+      }
+
+      .card {
+        position: relative;
+        border: 0;
+        background: none;
+        padding: 0;
+        margin: 0;
+        cursor: pointer;
+        width: min(44vw, calc(72vh * 9 / 16));
+        aspect-ratio: 9 / 16;
+        color: inherit;
+        font: inherit;
+        outline: none;
+        transition: filter 0.3s, opacity 0.3s;
+      }
+      .glow {
+        position: absolute;
+        inset: 10% -6% 14%;
+        border-radius: 50%;
+        pointer-events: none;
+        opacity: 0;
+        background: radial-gradient(
+          closest-side,
+          rgba(230, 195, 106, 0.38),
+          transparent 72%
+        );
+        transition: opacity 0.3s;
+      }
+      .card[data-state="hover"] .glow,
+      .card[data-state="click"] .glow,
+      .card[data-state="selected"] .glow,
+      .card:focus-visible .glow {
+        opacity: 1;
+      }
+      .layers {
+        position: absolute;
+        inset: 0;
+        filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.45));
+        transition: transform 0.25s;
+      }
+      .layer {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        opacity: 0;
+        pointer-events: none;
+        user-select: none;
+      }
+      .layer.on {
+        opacity: 1;
+      }
+      .page[data-mode="image"] .layer {
+        transition: opacity 0.12s;
+      }
+
+      /* Image version only: motion is added with CSS */
+      .page[data-mode="image"] .card[data-state="hover"] .layers {
+        transform: translateY(-1.5%) scale(1.02);
+      }
+      .page[data-mode="image"] .card[data-state="click"] .layers {
+        animation: pop 0.6s ease-out;
+      }
+      .page[data-mode="image"] .card[data-state="selected"] .layers {
+        animation: bob 3.2s ease-in-out infinite;
+        transform: scale(1.03);
+      }
+      @keyframes bob {
+        0%,
+        100% {
+          transform: translateY(0) scale(1.03);
+        }
+        50% {
+          transform: translateY(-1.2%) scale(1.035);
+        }
+      }
+      @keyframes pop {
+        0% {
+          transform: scale(1);
+        }
+        35% {
+          transform: scale(1.07);
+        }
+        100% {
+          transform: scale(1.03);
+        }
+      }
+
+      .label {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 1%;
+        text-align: center;
+        pointer-events: none;
+        font-size: clamp(16px, 2.2vw, 26px);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+      }
+      .badge {
+        position: absolute;
+        top: 9%;
+        left: 50%;
+        transform: translateX(-50%) translateY(-6px);
+        opacity: 0;
+        pointer-events: none;
+        background: var(--gold);
+        color: #2a1218;
+        padding: 4px 16px;
+        border-radius: 999px;
+        font-size: 14px;
+        letter-spacing: 0.1em;
+        transition: opacity 0.3s, transform 0.3s;
+        white-space: nowrap;
+      }
+      .card.selected .badge {
+        opacity: 1;
+        transform: translateX(-50%);
+      }
+      .stage.has-selection .card:not(.selected) {
+        filter: saturate(0.45) brightness(0.6);
+        pointer-events: none;
+        cursor: default;
+      }
+      .card.nostatic .layers {
+        outline: 2px dashed rgba(255, 255, 255, 0.25);
+        border-radius: 12px;
+      }
+
+      /* Loading screen */
+      #loader {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: radial-gradient(
+          ellipse at 50% 25%,
+          #4d1c30 0%,
+          #26101c 55%,
+          #12070d 100%
+        );
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        transition: opacity 0.4s;
+      }
+      #loader.done {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #loader .bar {
+        width: min(320px, 70vw);
+        height: 4px;
+        background: rgba(255, 255, 255, 0.12);
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      #loader .bar i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: var(--gold);
+        transition: width 0.2s;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loader">
+      <div id="loader-text">Loading…</div>
+      <div class="bar"><i id="loader-bar"></i></div>
+    </div>
+
+    <header>
+      <h1>Choose Your Character</h1>
+      <div class="tabs" role="tablist">
+        <button
+          role="tab"
+          id="tab-video"
+          data-page="video"
+          aria-selected="true"
+        >
+          Video version
+        </button>
+        <button
+          role="tab"
+          id="tab-image"
+          data-page="image"
+          aria-selected="false"
+        >
+          Image version
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="page active" id="page-video" data-mode="video"></section>
+      <section class="page" id="page-image" data-mode="image"></section>
+    </main>
+
+    <script>
+      const CHARS = [
+        { id: "princess", name: "Princess" },
+        { id: "prince", name: "Prince" },
+      ];
+
+      /* Files are loaded from the "assets" folder next to this html. */
+      const MODES = {
+        video: {
+          slots: [
+            {
+              key: "static",
+              label: "Static (PNG, transparent)",
+              kind: "image",
+            },
+            {
+              key: "idle",
+              label: "Idle, on hover (WebM with alpha)",
+              kind: "video",
+            },
+            {
+              key: "select",
+              label: "Select, on click (WebM with alpha)",
+              kind: "video",
+            },
+          ],
+          path: (id, k) =>
+            k === "static" ? `assets/${id}_static.png` : `assets/${id}_${k}`,
+        },
+        image: {
+          slots: [
+            { key: "static", label: "Static (PNG)", kind: "image" },
+            { key: "hover", label: "Hover (PNG)", kind: "image" },
+            { key: "click", label: "Click (PNG)", kind: "image" },
+          ],
+          path: (id, k) => `assets/${id}_${k}.png`,
+        },
+      };
+      /* which layer is shown in which state */
+      const LAYER_FOR = {
+        video: {
+          static: "static",
+          hover: "idle",
+          click: "select",
+          selected: "select",
+        },
+        image: {
+          static: "static",
+          hover: "hover",
+          click: "click",
+          selected: "click",
+        },
+      };
+
+      const OPTS = {
+        idleAfter: true,
+      }; /* loop the idle animation after selection */
+
+      /* ---------- preloading ---------- */
+      let loadTotal = 0,
+        loadDone = 0;
+      function tick() {
+        loadDone++;
+        document.getElementById("loader-bar").style.width =
+          Math.round((loadDone / loadTotal) * 100) + "%";
+        document.getElementById(
+          "loader-text"
+        ).textContent = `Loading… ${loadDone}/${loadTotal}`;
+      }
+
+      function loadImage(card, slot) {
+        return new Promise((res) => {
+          const img = card.layers[slot.key];
+          img.onload = () => {
+            card.missing[slot.key] = false;
+            refresh(card);
+            res();
+          };
+          img.onerror = () => {
+            card.missing[slot.key] = true;
+            refresh(card);
+            res();
+          };
+          img.src = card.cfg.path(card.ch.id, slot.key);
+        });
+      }
+
+      /* Fully downloads the video into memory (blob) so playback starts instantly.
+   If fetch is not allowed (page opened from file://), falls back to normal buffering. */
+      async function loadVideo(card, slot) {
+        const v = card.layers[slot.key];
+        const base = card.cfg.path(card.ch.id, slot.key);
+        const exts = ['.webm', '.mov'];
+        for (const ext of exts) {
+          try {
+            const r = await fetch(base + ext);
+            if (!r.ok) continue;
+            const blob = await r.blob();
+            v.src = URL.createObjectURL(blob);
+            await new Promise((res) => {
+              v.onloadeddata = res;
+              v.onerror = res;
+              v.load();
+            });
+            if (v.readyState >= 2) {
+              card.missing[slot.key] = false;
+              return;
+            }
+            console.warn(
+              `[assets] ${
+                base + ext
+              } was found but this browser cannot play it (unsupported codec, e.g. ProRes). Convert it to WebM (VP9 with alpha).`
+            );
+          } catch (e) {
+            return loadVideoDirect(
+              card,
+              slot,
+              base
+            ); /* file:// or network restriction */
+          }
+        }
+        card.missing[slot.key] = true;
+        console.warn(`[assets] ${base}.webm/.mov could not be loaded. Check the file name and the format.`);
+      }
+      function loadVideoDirect(card, slot, base) {
+        const v = card.layers[slot.key];
+        const tryExt = (i) =>
+          new Promise((res) => {
+            const exts = ['.webm', '.mov'];
+            if (i >= exts.length) {
+              card.missing[slot.key] = true;
+              console.warn(
+                `[assets] ${base} could not be loaded. Check the file name and the format (the browser cannot play ProRes .mov).`
+              );
+              return res();
+            }
+            const timer = setTimeout(() => res(), 8000);
+            v.onloadeddata = () => {
+              clearTimeout(timer);
+              card.missing[slot.key] = false;
+              res();
+            };
+            v.onerror = () => {
+              clearTimeout(timer);
+              tryExt(i + 1).then(res);
+            };
+            v.src = base + exts[i];
+            v.load();
+          });
+        return tryExt(0);
+      }
+
+      /* ---------- page / card construction ---------- */
+      const pages = {};
+      const pending = [];
+
+      function buildPage(mode) {
+        const cfg = MODES[mode];
+        const root = document.getElementById("page-" + mode);
+        const stage = document.createElement("div");
+        stage.className = "stage";
+        root.appendChild(stage);
+
+        const cards = CHARS.map((ch) => makeCard(mode, cfg, ch, stage));
+        pages[mode] = { mode, cfg, stage, cards, selected: null };
+      }
+
+      function makeCard(mode, cfg, ch, stage) {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className = "card";
+        el.setAttribute("aria-label", "Select " + ch.name);
+        el.dataset.state = "static";
+        el.innerHTML =
+          '<div class="glow"></div><div class="layers"></div><div class="label"></div><div class="badge">Selected ✓</div>';
+        el.querySelector(".label").textContent = ch.name;
+        const layersBox = el.querySelector(".layers");
+
+        const card = {
+          el,
+          ch,
+          mode,
+          cfg,
+          stage,
+          layers: {},
+          missing: {},
+          state: "static",
+          hovering: false,
+        };
+
+        cfg.slots.forEach((s) => {
+          let node;
+          if (s.kind === "image") {
+            node = document.createElement("img");
+            node.alt = "";
+            node.draggable = false;
+          } else {
+            node = document.createElement("video");
+            node.muted = true;
+            node.playsInline = true;
+            node.preload = "auto";
+            if (s.key === "idle") node.loop = true;
+          }
+          node.className = "layer";
+          card.layers[s.key] = node;
+          layersBox.appendChild(node);
+          loadTotal++;
+          pending.push(() =>
+            (s.kind === "image" ? loadImage(card, s) : loadVideo(card, s)).then(
+              tick
+            )
+          );
+        });
+
+        el.addEventListener("pointerenter", (e) => {
+          if (e.pointerType !== "touch") enter(card);
+        });
+        el.addEventListener("pointerleave", (e) => {
+          if (e.pointerType !== "touch") leave(card);
+        });
+        el.addEventListener("focus", () => enter(card));
+        el.addEventListener("blur", () => leave(card));
+        el.addEventListener("click", () => choose(card));
+
+        stage.appendChild(el);
+        setState(card, "static");
+        return card;
+      }
+
+      function refresh(card) {
+        card.el.classList.toggle("nostatic", !!card.missing.static);
+        setState(card, card.state);
+      }
+
+      /* ---------- states ---------- */
+      function setState(card, state) {
+        card.state = state;
+        card.el.dataset.state = state;
+        let key = LAYER_FOR[card.mode][state];
+        if (
+          state === "selected" &&
+          card.mode === "video" &&
+          OPTS.idleAfter &&
+          !card.missing.idle
+        )
+          key = "idle";
+        if (card.missing[key]) key = "static";
+        for (const k in card.layers)
+          card.layers[k].classList.toggle("on", k === key);
+      }
+
+      function stopVideos(card) {
+        if (card.mode !== "video") return;
+        ["idle", "select"].forEach((k) => {
+          const v = card.layers[k];
+          v.pause();
+          try {
+            v.currentTime = 0;
+          } catch (e) {}
+        });
+      }
+
+      function locked(card) {
+        const sel = pages[card.mode].selected;
+        return !!sel && sel !== card;
+      }
+
+      function enter(card) {
+        if (locked(card)) return;
+        card.hovering = true;
+        if (card.state === "click" || card.state === "selected") return;
+        if (card.mode === "video" && !card.missing.idle) {
+          const v = card.layers.idle;
+          try {
+            v.currentTime = 0;
+          } catch (e) {}
+          const ok = () => {
+            if (card.hovering && card.state === "static")
+              setState(card, "hover");
+          };
+          const p = v.play();
+          if (p && p.then) p.then(ok, ok);
+          else ok();
+        } else {
+          setState(card, "hover");
+        }
+      }
+
+      function leave(card) {
+        card.hovering = false;
+        if (card.state === "hover") {
+          if (card.mode === "video") card.layers.idle.pause();
+          setState(card, "static");
+        }
+      }
+
+      function choose(card) {
+        if (locked(card) || card.state === "click") return;
+        const page = pages[card.mode];
+        page.cards.forEach((c) => {
+          if (c !== card) {
+            deselect(c);
+            c.el.setAttribute("aria-disabled", "true");
+            c.el.tabIndex = -1;
+          }
+        });
+        page.selected = card;
+        page.stage.classList.add("has-selection");
+        card.el.classList.add("selected");
+
+        if (card.mode === "video") {
+          card.layers.idle.pause();
+          const v = card.layers.select;
+          if (card.missing.select) {
+            setState(card, "selected");
+            return;
+          }
+          try {
+            v.currentTime = 0;
+          } catch (e) {}
+          v.onended = () => {
+            if (card.state === "click") finishSelect(card);
+          };
+          const go = () => {
+            if (card.state !== "selected") setState(card, "click");
+          };
+          const p = v.play();
+          if (p && p.then) p.then(go, () => setState(card, "selected"));
+          else go();
+          setState(card, "click");
+        } else {
+          setState(card, "click");
+          setTimeout(() => {
+            if (card.state === "click") finishSelect(card);
+          }, 650);
+        }
+      }
+
+      /* after the select animation: loop the idle animation */
+      function finishSelect(card) {
+        if (card.mode === "video" && OPTS.idleAfter && !card.missing.idle) {
+          const i = card.layers.idle;
+          try {
+            i.currentTime = 0;
+          } catch (e) {}
+          const done = () => {
+            if (card.state === "click") setState(card, "selected");
+          };
+          const p = i.play();
+          if (p && p.then) p.then(done, done);
+          else done();
+        } else {
+          setState(card, "selected");
+        }
+      }
+
+      function deselect(card) {
+        stopVideos(card);
+        card.el.classList.remove("selected");
+        setState(card, "static");
+      }
+
+      function resetPage(mode) {
+        const page = pages[mode];
+        page.cards.forEach((c) => {
+          deselect(c);
+          c.el.removeAttribute("aria-disabled");
+          c.el.tabIndex = 0;
+        });
+        page.selected = null;
+        page.stage.classList.remove("has-selection");
+      }
+
+      /* ---------- tabs ---------- */
+      function showPage(mode) {
+        Object.keys(pages).forEach((m) => {
+          if (m !== mode) resetPage(m);
+        });
+        document
+          .querySelectorAll(".page")
+          .forEach((p) =>
+            p.classList.toggle("active", p.dataset.mode === mode)
+          );
+        document
+          .querySelectorAll(".tabs button")
+          .forEach((b) =>
+            b.setAttribute("aria-selected", b.dataset.page === mode)
+          );
+        history.replaceState(null, "", "#" + mode);
+      }
+      document
+        .querySelectorAll(".tabs button")
+        .forEach((b) =>
+          b.addEventListener("click", () => showPage(b.dataset.page))
+        );
+
+      /* ---------- start ---------- */
+      buildPage("video");
+      buildPage("image");
+      if (location.hash === "#image") showPage("image");
+
+      const loader = document.getElementById("loader");
+      Promise.all(pending.map((f) => f())).then(() => {
+        loader.classList.add("done");
+        setTimeout(() => loader.remove(), 500);
+      });
+    </script>
+  </body>
+</html>
